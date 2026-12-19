@@ -1,0 +1,1 @@
+"""OpenFOAM Sentinel: CFD monitoring, diagnostics, and engineering intelligence."""
