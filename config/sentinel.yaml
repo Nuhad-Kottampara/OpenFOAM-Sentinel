@@ -1,0 +1,152 @@
+# ============================================================
+# OPENFOAM SENTINEL
+# Central Engineering Configuration
+# ============================================================
+
+config_version: 1
+
+project:
+  name: "My CFD Project"
+  description: ""
+  case_path: "auto"
+
+# ------------------------------------------------------------
+# CASE DETECTION
+# ------------------------------------------------------------
+
+case_detection:
+  automatic: true
+  detect_solver: true
+  detect_physics: true
+  detect_turbulence_model: true
+  inspect_mesh: true
+  inspect_boundary_conditions: true
+  inspect_available_fields: true
+  inspect_material_properties: true
+
+# ------------------------------------------------------------
+# ENGINEERING STUDIES
+# Enable or disable the studies required for this project.
+# ------------------------------------------------------------
+
+studies:
+
+  flow:
+    enabled: true
+    results:
+      velocity: true
+      pressure: true
+      total_pressure_drop: true
+      volumetric_flow_rate: true
+      mass_flow_rate: true
+      pressure_drop: true
+      flow_balance: true
+
+  turbulence:
+    enabled: true
+    results:
+      turbulent_kinetic_energy: true
+      specific_dissipation_rate: true
+      turbulent_viscosity: true
+      turbulence_intensity: true
+      wall_y_plus: true
+      wall_shear_stress: true
+
+  thermal:
+    enabled: false
+    results:
+      temperature: true
+      heat_flux: true
+      heat_transfer_rate: true
+      heat_transfer_coefficient: true
+
+  species:
+    enabled: false
+    results:
+      species_mass_fractions: true
+      species_flux: true
+      species_conversion: true
+
+  combustion:
+    enabled: false
+    results:
+      reaction_rates: true
+      heat_release_rate: true
+      combustion_efficiency: true
+
+  multiphase:
+    enabled: false
+    results:
+      volume_fraction: true
+      phase_velocity: true
+      phase_mass_flow_rate: true
+
+  mesh:
+    enabled: true
+    results:
+      cell_count: true
+      mesh_quality: true
+      non_orthogonality: true
+      skewness: true
+      aspect_ratio: true
+
+# ------------------------------------------------------------
+# BOUNDARY ANALYSIS
+# ------------------------------------------------------------
+
+boundary_analysis:
+  automatic_patch_detection: true
+
+  patches:
+    inlet:
+      enabled: true
+    outlet:
+      enabled: true
+    walls:
+      enabled: true
+
+# ------------------------------------------------------------
+# VALIDATION
+# ------------------------------------------------------------
+
+validation:
+  numerical_convergence: true
+  conservation_checks: true
+  physical_limits: false
+
+  criteria:
+    mass_imbalance_percentage: null
+    energy_imbalance_percentage: null
+
+# ------------------------------------------------------------
+# VISUALIZATION
+# ------------------------------------------------------------
+
+visualization:
+  enabled: true
+  automatic_field_detection: true
+
+  requested_fields:
+    - p
+    - U
+    - k
+    - omega
+    - nut
+
+  export_images: true
+
+# ------------------------------------------------------------
+# REPORTING
+# ------------------------------------------------------------
+
+reporting:
+  enabled: true
+  format: html
+
+  include:
+    simulation_information: true
+    engineering_results: true
+    convergence_analysis: true
+    conservation_analysis: true
+    mesh_information: true
+    validation_findings: true
