@@ -237,8 +237,8 @@ Some requested calculations remain unimplemented, including wall y+ and wall she
 
 ## 12. Author
 
-**Developed by:** Nuhad Kottampara
-**Academic Background:** Master's Student in Aerospace Engineering
+**Developed by:** Nuhad Kottampara  
+**Academic Background:** Master's Student in Aerospace Engineering  
 **Institution:** Technical University of Darmstadt, Germany
 
 ---
