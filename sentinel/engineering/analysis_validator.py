@@ -1,65 +1,83 @@
+# Import calculation modules so all implementations are registered.
+import sentinel.engineering.calculations.flow
+import sentinel.engineering.calculations.turbulence
+import sentinel.engineering.calculations.mesh
 
 from sentinel.engineering.registry.calculation_registry import registry
-
-from sentinel.engineering.case_inspector import (
-    inspect_all_solution_fields,
-    detect_turbulence_model,
+from sentinel.engineering.case_inspection_engine import (
+    CaseInspectionEngine,
 )
-
-from sentinel.engineering.physical_properties import detect_density
 
 
 class AnalysisValidator:
     """
     Validates requested engineering calculations against
-    registered calculations and detected case capabilities.
+    registered calculations and previously inspected case
+    capabilities.
+
+    Case inspection is delegated to CaseInspectionEngine.
     """
 
     def __init__(self, config, case_capabilities=None):
         self.config = config
         self.registry = registry
-        self.case_capabilities = case_capabilities or {}
+        self.case_capabilities = {}
+
+        if case_capabilities is not None:
+            self.set_case_capabilities(case_capabilities)
+
+    def set_case_capabilities(self, capabilities):
+        """
+        Load capabilities from a CaseInspectionEngine snapshot.
+        """
+
+        if not isinstance(capabilities, dict):
+            raise TypeError(
+                "Case capabilities must be provided as a dictionary."
+            )
+
+        if "capabilities" in capabilities:
+            capabilities = capabilities["capabilities"]
+
+        if not isinstance(capabilities, dict):
+            raise ValueError(
+                "Inspection snapshot contains invalid capabilities."
+            )
+
+        self.case_capabilities = capabilities
 
     def detect_case_capabilities(self, case_path):
         """
-        Detect available solution fields, metadata,
-        turbulence modelling configuration and physical properties.
+        Backward-compatible inspection method.
         """
 
-        # Step 1: Inspect solution fields.
-        inspection = inspect_all_solution_fields(case_path)
+        inspection_engine = CaseInspectionEngine(self.config)
+        inspection = inspection_engine.inspect_case(case_path)
 
-        if inspection["status"] != "SUCCESS":
+        if inspection.get("status") == "FAILED":
             return {
                 "status": "INSPECTION_FAILED",
                 "reason": inspection,
             }
 
-        field_metadata = inspection["fields"]
-
-        # Step 2: Detect turbulence model.
-        turbulence_detection = detect_turbulence_model(case_path)
-
-        # Step 3: Detect physical properties.
-        density_detection = detect_density(case_path)
-
-        # Step 4: Store all detected capabilities.
-        self.case_capabilities = {
-            "available_fields": list(field_metadata.keys()),
-            "fields": field_metadata,
-            "latest_time": inspection["latest_time"],
-            "processors": inspection["processors"],
-            "turbulence": turbulence_detection,
-            "density": density_detection,
-        }
+        self.set_case_capabilities(inspection)
+        capabilities = self.case_capabilities
 
         return {
             "status": "SUCCESS",
-            "latest_time": inspection["latest_time"],
-            "processors": inspection["processors"],
-            "available_fields": list(field_metadata.keys()),
-            "turbulence": turbulence_detection,
-            "density": density_detection,
+            "latest_time": capabilities.get("latest_time"),
+            "processors": capabilities.get("processors", 1),
+            "available_fields": capabilities.get(
+                "available_fields",
+                [],
+            ),
+            "turbulence": capabilities.get("turbulence", {}),
+            "density": capabilities.get("density", {}),
+            "inspection_status": inspection.get("status"),
+            "inspection_sections": inspection.get(
+                "inspection_sections",
+                {},
+            ),
         }
 
     def get_requested_results(self):
@@ -104,11 +122,11 @@ class AnalysisValidator:
 
     def validate_registered_calculations(self):
         """
-        Check whether every requested result has a registered calculation.
+        Check whether every requested result has a registered
+        calculation.
         """
 
         requested = self.get_requested_results()
-
         validation_results = []
 
         for item in requested:
@@ -136,17 +154,12 @@ class AnalysisValidator:
 
     def validate_model_compatibility(self, calculation):
         """
-        Validate whether the detected turbulence approach
-        and model are supported by the calculation.
-
-        Empty compatibility tuples mean no registry-level
-        restriction has been defined.
+        Validate turbulence approach and model compatibility.
         """
 
         supported_approaches = calculation.supported_approaches
         supported_models = calculation.supported_models
 
-        # No restrictions defined.
         if not supported_approaches and not supported_models:
             return {
                 "status": "COMPATIBLE",
@@ -154,20 +167,22 @@ class AnalysisValidator:
             }
 
         turbulence = self.case_capabilities.get(
-            "turbulence", {}
+            "turbulence",
+            {},
         )
 
         if turbulence.get("status") != "SUCCESS":
             return {
                 "status": "UNKNOWN",
-                "reason": "Turbulence configuration could not be detected.",
+                "reason": (
+                    "Turbulence configuration could not be detected."
+                ),
                 "detected_turbulence": turbulence,
             }
 
         detected_approach = turbulence.get("approach")
         detected_model = turbulence.get("model")
 
-        # Validate turbulence approach.
         if (
             supported_approaches
             and detected_approach not in supported_approaches
@@ -183,7 +198,6 @@ class AnalysisValidator:
                 "supported_approaches": supported_approaches,
             }
 
-        # Validate turbulence model.
         if (
             supported_models
             and detected_model not in supported_models
@@ -208,11 +222,6 @@ class AnalysisValidator:
     def validate_required_properties(self, calculation):
         """
         Validate physical properties required by a calculation.
-
-        A property is accepted only when:
-        1. It exists in detected case capabilities.
-        2. Its availability flag is True.
-        3. Its detection status is SUCCESS.
         """
 
         required_properties = getattr(
@@ -261,30 +270,27 @@ class AnalysisValidator:
 
     def validate_calculation_requirements(self, calculation):
         """
-        Validate:
-        1. Required fields.
-        2. Field classes.
-        3. Field dimensions.
-        4. Required physical properties.
-        5. Turbulence approach compatibility.
-        6. Turbulence model compatibility.
+        Validate fields, metadata, physical properties and
+        turbulence compatibility.
         """
 
         available_fields = self.case_capabilities.get(
-            "available_fields", []
+            "available_fields",
+            [],
         )
 
         field_metadata = self.case_capabilities.get(
-            "fields", {}
+            "fields",
+            {},
         )
 
         turbulence = self.case_capabilities.get(
-            "turbulence", {}
+            "turbulence",
+            {},
         )
 
         required_fields = calculation.required_fields
 
-        # Step 1: Check missing fields.
         missing_fields = [
             field
             for field in required_fields
@@ -302,7 +308,6 @@ class AnalysisValidator:
         dimension_mismatches = {}
         inconsistent_fields = []
 
-        # Step 2: Validate field metadata.
         for field in required_fields:
 
             metadata = field_metadata.get(field)
@@ -370,7 +375,6 @@ class AnalysisValidator:
                 "turbulence": turbulence,
             }
 
-        # Step 3: Validate required physical properties.
         property_validation = self.validate_required_properties(
             calculation
         )
@@ -382,7 +386,6 @@ class AnalysisValidator:
                 "turbulence": turbulence,
             }
 
-        # Step 4: Validate turbulence compatibility.
         compatibility = self.validate_model_compatibility(
             calculation
         )
@@ -394,7 +397,6 @@ class AnalysisValidator:
                 "turbulence": turbulence,
             }
 
-        # Step 5: All requirements passed.
         return {
             "status": "REQUIREMENTS_MET",
             "validated_fields": list(required_fields),

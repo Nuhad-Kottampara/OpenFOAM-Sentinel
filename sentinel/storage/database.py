@@ -20,11 +20,15 @@ def get_connection():
 
     DATABASE_DIR.mkdir(parents=True, exist_ok=True)
 
-    connection = sqlite3.connect(DATABASE_PATH)
+    connection = sqlite3.connect(
+        DATABASE_PATH,
+        timeout=30,
+    )
 
     connection.row_factory = sqlite3.Row
 
     connection.execute("PRAGMA foreign_keys = ON")
+    connection.execute("PRAGMA busy_timeout = 30000")
 
     return connection
 
@@ -36,6 +40,10 @@ def get_connection():
 def initialize_database():
 
     schema = """
+
+    -- --------------------------------------------------
+    -- Simulation records
+    -- --------------------------------------------------
 
     CREATE TABLE IF NOT EXISTS simulations (
 
@@ -52,6 +60,10 @@ def initialize_database():
         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
 
+
+    -- --------------------------------------------------
+    -- Process resource samples
+    -- --------------------------------------------------
 
     CREATE TABLE IF NOT EXISTS process_samples (
 
@@ -71,6 +83,10 @@ def initialize_database():
     );
 
 
+    -- --------------------------------------------------
+    -- Solver log records
+    -- --------------------------------------------------
+
     CREATE TABLE IF NOT EXISTS log_records (
 
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -86,6 +102,10 @@ def initialize_database():
     );
 
 
+    -- --------------------------------------------------
+    -- Live residual analysis snapshots
+    -- --------------------------------------------------
+
     CREATE TABLE IF NOT EXISTS analysis_snapshots (
 
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -98,6 +118,71 @@ def initialize_database():
             ON DELETE CASCADE
     );
 
+
+    -- --------------------------------------------------
+    -- Case inspection snapshots
+    -- --------------------------------------------------
+
+    CREATE TABLE IF NOT EXISTS case_inspection_snapshots (
+
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+
+        run_id TEXT NOT NULL,
+
+        snapshot_type TEXT NOT NULL,
+
+        captured_at TEXT NOT NULL,
+
+        inspection_status TEXT NOT NULL,
+
+        latest_time TEXT,
+
+        available_fields_json TEXT,
+
+        snapshot_json TEXT NOT NULL,
+
+        FOREIGN KEY (run_id)
+            REFERENCES simulations(run_id)
+            ON DELETE CASCADE
+    );
+
+
+    -- --------------------------------------------------
+    -- Engineering analysis results
+    -- One record per simulation run.
+    -- --------------------------------------------------
+
+    CREATE TABLE IF NOT EXISTS engineering_results (
+
+        run_id TEXT PRIMARY KEY,
+
+        analysis_status TEXT NOT NULL,
+
+        configuration_hash TEXT,
+
+        results_json TEXT,
+
+        validation_json TEXT,
+
+        started_at TEXT,
+
+        finished_at TEXT,
+
+        error_message TEXT,
+
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+        updated_at TEXT,
+
+        FOREIGN KEY (run_id)
+            REFERENCES simulations(run_id)
+            ON DELETE CASCADE
+    );
+
+
+    -- --------------------------------------------------
+    -- Simulation lifecycle events
+    -- --------------------------------------------------
 
     CREATE TABLE IF NOT EXISTS run_events (
 
@@ -113,6 +198,10 @@ def initialize_database():
     );
 
 
+    -- --------------------------------------------------
+    -- Indexes
+    -- --------------------------------------------------
+
     CREATE INDEX IF NOT EXISTS idx_process_samples_run
         ON process_samples(run_id);
 
@@ -121,6 +210,15 @@ def initialize_database():
 
     CREATE INDEX IF NOT EXISTS idx_analysis_snapshots_run
         ON analysis_snapshots(run_id);
+
+    CREATE INDEX IF NOT EXISTS idx_case_inspection_run
+        ON case_inspection_snapshots(run_id);
+
+    CREATE INDEX IF NOT EXISTS idx_case_inspection_type
+        ON case_inspection_snapshots(run_id, snapshot_type);
+
+    CREATE INDEX IF NOT EXISTS idx_engineering_analysis_status
+        ON engineering_results(analysis_status);
 
     CREATE INDEX IF NOT EXISTS idx_run_events_run
         ON run_events(run_id);
